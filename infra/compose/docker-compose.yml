@@ -1,0 +1,88 @@
+# Falsify local / pilot deployment (see docs/DEPLOYMENT.md and ADR-0001).
+#
+#   docker compose -f infra/compose/docker-compose.yml up --build
+#
+# Production notes:
+# - Set FALSIFY_ENV=production and a unique FALSIFY_SIGNING_SECRET in the
+#   environment (or .env next to this file) before exposing the web/API.
+#   The defaults below are for local development only; the API refuses to
+#   boot in production mode with the default signing secret.
+# - PostgreSQL is not published to the host; only web (3000) and API (8000).
+# - Artifacts live on a shared volume between api and worker. For an S3
+#   deployment set FALSIFY_ARTIFACT_S3_BUCKET and use the boto3 code path.
+
+x-backend-env: &backend-env
+  FALSIFY_ENV: ${FALSIFY_ENV:-development}
+  FALSIFY_SIGNING_SECRET: ${FALSIFY_SIGNING_SECRET:-dev-only-change-me}
+  FALSIFY_DATABASE_URL: postgresql+psycopg://falsify:falsify@postgres:5432/falsify
+  FALSIFY_EMBEDDED_WORKER: "0"
+  FALSIFY_WORKER_CONCURRENCY: ${FALSIFY_WORKER_CONCURRENCY:-4}
+  FALSIFY_CORS_ORIGINS: ${FALSIFY_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+  FALSIFY_ARTIFACT_DIR: /app/data/artifacts
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: falsify
+      POSTGRES_PASSWORD: falsify
+      POSTGRES_DB: falsify
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U falsify -d falsify"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: infra/docker/backend.Dockerfile
+    command: ["python", "-m", "falsify_core.migrate"]
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/backend.Dockerfile
+    environment: *backend-env
+    command: ["uvicorn", "falsify_api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - artifacts-data:/app/data/artifacts
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/backend.Dockerfile
+    environment: *backend-env
+    command: ["python", "-m", "falsify_worker.runner"]
+    volumes:
+      - artifacts-data:/app/data/artifacts
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ../../apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:8000}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  artifacts-data:
