@@ -242,7 +242,9 @@ class HttpAdapter:
         token_env = cfg.get("token_env", "")
         inline = cfg.get("token", "")
         if token_env:
-            self.token_ref = _os.environ.get(token_env, "")
+            if token_env not in _os.environ:
+                raise ValueError(f"adapter token_env {token_env!r} is not set in the worker environment")
+            self.token_ref = _os.environ[token_env]
         elif inline and (_os.environ.get(inline) is not None):
             self.token_ref = _os.environ[inline]
         elif inline:

@@ -517,7 +517,12 @@ def run_attempt(factory, job_id: str, epoch: int, worker_id: str, artifacts: Art
             edb = factory()
             try:
                 if attempt_id:
-                    append_event(edb, tenant_id or "unknown", attempt_id, "infra_error", {"error": type(exc).__name__, "message": str(exc)[:500]})
+                    # Strip SQLAlchemy parameter dumps (values/ids) from the
+                    # stored message; events are tenant-visible evidence.
+                    import re as _re
+
+                    safe_message = _re.sub(r"\[parameters:.*?\]\s*$", "", str(exc), flags=_re.S)[:500]
+                    append_event(edb, tenant_id or "unknown", attempt_id, "infra_error", {"error": type(exc).__name__, "message": safe_message})
                     edb.commit()
             finally:
                 edb.close()
