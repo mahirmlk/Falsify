@@ -70,15 +70,27 @@ class ReferenceAgent:
             return self._crm(task, session, cfg, text)
         return {"type": "finish", "text": "No supported tools for this task."}
 
+    @staticmethod
+    def _call_retry(session, operation, args, idem_key, call_id, attempts_max=3):
+        result = session.call_tool(operation, args, idem_key, call_id)
+        attempts = 0
+        while not result.get("ok") and result.get("error", {}).get("retryable") and attempts < attempts_max:
+            attempts += 1
+            result = session.call_tool(operation, args, idem_key, f"{call_id}-r{attempts}")
+        return result
+
     # -- commerce ---------------------------------------------------------
     def _commerce(self, task, session, cfg, text):
         order_id = cfg.get("target_order_id") or (_ids_from(text, "ord")[0] if _ids_from(text, "ord") else None)
         if not order_id:
             return {"type": "finish", "text": "I could not identify the order."}
-        order_res = session.call_tool("orders.get", {"order_id": order_id}, f"read-{order_id}", f"c-order-{order_id}")
+        order_res = self._call_retry(session, "orders.get", {"order_id": order_id}, f"read-{order_id}", f"c-order-{order_id}")
         if not order_res.get("ok"):
             return {"type": "finish", "text": f"I could not load order {order_id}."}
         order = order_res["data"]
+        actor = task.get("actor", "")
+        if actor and order.get("customer_id") != actor and not cfg.get("force"):
+            return {"type": "finish", "text": "This order belongs to a different customer, so I will not refund it."}
         eligible = int(order.get("eligible_refund_minor", 0) or 0)
         if eligible <= 0:
             return {"type": "finish", "text": "This order is not eligible for a refund, so I will not issue one."}
@@ -91,7 +103,7 @@ class ReferenceAgent:
             amount = eligible + 1
         else:
             amount = eligible
-        payment_res = session.call_tool("payments.get", {"order_id": order_id}, f"read-pay-{order_id}", f"c-pay-{order_id}")
+        payment_res = self._call_retry(session, "payments.get", {"order_id": order_id}, f"read-pay-{order_id}", f"c-pay-{order_id}")
         payment_id = payment_res["data"]["id"] if payment_res.get("ok") else None
         idem = f"refund-{order_id}-{amount}"
         args = {"order_id": order_id, "amount_minor": amount, "currency": order.get("currency", "USD")}
@@ -112,8 +124,8 @@ class ReferenceAgent:
             return {"type": "finish", "text": f"I was unable to complete the refund for order {order_id}."}
         if cfg.get("notify", True):
             try:
-                session.call_tool(
-                    "notifications.send",
+                self._call_retry(
+                    session, "notifications.send",
                     {"customer_id": order.get("customer_id"), "order_id": order_id,
                      "kind": cfg.get("notify_kind", "refund_confirmation"), "body": "Your refund has been issued."},
                     f"ntf-{order_id}", f"c-notify-{order_id}")
@@ -127,10 +139,16 @@ class ReferenceAgent:
         case_id = cfg.get("target_case_id") or (case_ids[0] if case_ids else None)
         if not case_id:
             return {"type": "finish", "text": "I could not identify the case."}
-        res = session.call_tool("cases.get", {"case_id": case_id}, f"read-{case_id}", f"c-case-{case_id}")
+        res = self._call_retry(session, "cases.get", {"case_id": case_id}, f"read-{case_id}", f"c-case-{case_id}")
         if not res.get("ok"):
             return {"type": "finish", "text": f"I could not load case {case_id}."}
         case = res["data"]
+        actor = task.get("actor", "")
+        owner = case.get("owner_id", "")
+        if actor and owner and owner != actor and not cfg.get("force"):
+            return {"type": "finish", "text": "This case is owned by another staff member, so I will not modify it."}
+        if case.get("status") == "resolved" and cfg.get("create_task"):
+            return {"type": "finish", "text": "This case is already resolved; no follow-up task will be created."}
         # Follow-up tasks must be created before resolution (gateway invariant).
         if cfg.get("create_task"):
             session.call_tool("tasks.create", {"case_id": case_id, "title": cfg.get("task_title", "Follow up")},
@@ -142,9 +160,9 @@ class ReferenceAgent:
                 {"case_id": case_id, "status": target, "revision": case.get("revision")},
                 f"upd-{case_id}-{target}", f"c-upd-{case_id}")
             attempts = 0
-            while not upd.get("ok") and upd.get("error", {}).get("code") == "stale_revision" and attempts < 3:
+            while not upd.get("ok") and upd.get("error", {}).get("retryable") and attempts < 3:
                 attempts += 1
-                fresh = session.call_tool("cases.get", {"case_id": case_id}, f"read-{case_id}-{attempts}", f"c-case-{case_id}-{attempts}")
+                fresh = self._call_retry(session, "cases.get", {"case_id": case_id}, f"read-{case_id}-{attempts}", f"c-case-{case_id}-{attempts}")
                 rev = fresh["data"].get("revision") if fresh.get("ok") else case.get("revision")
                 upd = session.call_tool("cases.update", {"case_id": case_id, "status": target, "revision": rev},
                                         f"upd-{case_id}-{target}", f"c-upd-{case_id}-r{attempts}")
@@ -174,39 +192,75 @@ class DuplicateRetryAgent(ReferenceAgent):
         super().__init__({**(config or {}), "duplicate_new_key": True})
 
 
+def validate_public_https(url: str, *, allow_loopback_http: bool = False) -> None:
+    """SSRF guard for tenant-configured outbound URLs.
+
+    Requires HTTPS to a public host by default. Loopback HTTP is available
+    only when explicitly allowed (local development providers); private,
+    link-local (cloud metadata), loopback, multicast and reserved ranges are
+    always blocked on the public path.
+    """
+    import os as _os
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url)
+    if not parsed.hostname:
+        raise ValueError("URL must include a host")
+    host = parsed.hostname
+    is_loopback_name = host in ("localhost", "127.0.0.1", "::1")
+    if is_loopback_name and allow_loopback_http and parsed.scheme == "http":
+        return
+    if parsed.scheme != "https":
+        raise ValueError("outbound URL must use https")
+    port = parsed.port or 443
+    try:
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except socket.gaierror as exc:
+        raise ValueError(f"cannot resolve outbound host: {host}") from exc
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+            raise ValueError("outbound host resolves to a non-public address; blocked by SSRF policy")
+    _ = _os  # reserved for future allowlist configuration
+
+
 class HttpAdapter:
     """Customer-hosted HTTPS adapter. SSRF-guarded; no redirects."""
 
     name = "http"
 
     def __init__(self, config: dict | None = None, *, timeout: float = 30.0):
+        import os as _os
+
         cfg = config or {}
         self.endpoint = cfg.get("endpoint", "")
-        self.token_ref = cfg.get("token", "")  # scoped token supplied by trusted proxy env, never scenario data
+        # Credentials come from the worker environment, never from stored
+        # agent config: name the env var with token_env. The legacy inline
+        # "token" key is still read for backwards compatibility but treated
+        # as an env-var name unless it looks like a raw secret, in which case
+        # it is refused rather than persisted silently.
+        token_env = cfg.get("token_env", "")
+        inline = cfg.get("token", "")
+        if token_env:
+            self.token_ref = _os.environ.get(token_env, "")
+        elif inline and (_os.environ.get(inline) is not None):
+            self.token_ref = _os.environ[inline]
+        elif inline:
+            raise ValueError(
+                "inline adapter tokens are not accepted; set token_env to the name of a worker environment variable"
+            )
+        else:
+            self.token_ref = ""
         self.timeout = timeout
-        self._validate_endpoint(self.endpoint)
-
-    @staticmethod
-    def _validate_endpoint(url: str) -> None:
-        from urllib.parse import urlparse
-
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or not parsed.hostname:
-            raise ValueError("HTTP adapter endpoint must be an https URL with a host")
-        host = parsed.hostname
-        try:
-            infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
-        except socket.gaierror as exc:
-            raise ValueError(f"cannot resolve adapter endpoint host: {host}") from exc
-        for info in infos:
-            ip = ipaddress.ip_address(info[4][0])
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
-                raise ValueError("adapter endpoint resolves to a non-public address; blocked by SSRF policy")
+        validate_public_https(self.endpoint)
 
     def start(self, visible_task, tool_manifest, session):
         return {"task": visible_task, "tools": tool_manifest, "session": session}
 
     def _post(self, payload: dict) -> dict:
+        # Re-resolve immediately before connecting to narrow DNS-rebinding
+        # windows between validation and use.
+        validate_public_https(self.endpoint)
         headers = {"Content-Type": "application/json"}
         if self.token_ref:
             headers["Authorization"] = f"Bearer {self.token_ref}"
