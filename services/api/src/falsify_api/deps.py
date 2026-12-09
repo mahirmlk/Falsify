@@ -170,3 +170,30 @@ def paginate(q, limit: int, offset: int):
 
 def body_hash_of(payload: dict) -> str:
     return digest_of(payload)
+
+
+class AuthRateLimiter:
+    """Sliding-window limiter for auth endpoints, keyed by caller + identity.
+
+    In-process by design for the single-node pilot; the window and limit are
+    configurable via Settings so an edge limiter can take over in front.
+    """
+
+    def __init__(self, max_attempts: int, window_seconds: int):
+        self.max_attempts = max_attempts
+        self.window_seconds = window_seconds
+        self._hits: dict[str, list[float]] = {}
+        import threading
+        import time
+
+        self._lock = threading.Lock()
+        self._time = time.monotonic
+
+    def check(self, key: str) -> None:
+        now = self._time()
+        with self._lock:
+            hits = [t for t in self._hits.get(key, []) if now - t < self.window_seconds]
+            if len(hits) >= self.max_attempts:
+                raise ApiError(429, "rate_limited", "too many authentication attempts; try again later")
+            hits.append(now)
+            self._hits[key] = hits
