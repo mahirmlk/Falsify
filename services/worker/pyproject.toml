@@ -1,0 +1,26 @@
+[project]
+name = "falsify-worker"
+version = "0.1.0"
+description = "Trusted evaluation worker: leases, trial orchestration, cleanup"
+requires-python = ">=3.11"
+dependencies = [
+  "falsify-core",
+  "falsify-envs",
+  "falsify-evals",
+  "httpx>=0.27",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/falsify_worker"]
+
+[tool.uv.sources]
+falsify-core = { workspace = true }
+falsify-envs = { workspace = true }
+falsify-evals = { workspace = true }
+
+[project.scripts]
+falsify-worker = "falsify_worker.runner:main"

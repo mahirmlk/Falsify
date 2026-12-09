@@ -1,0 +1,27 @@
+[project]
+name = "falsify-api"
+version = "0.1.0"
+description = "FastAPI control plane"
+requires-python = ">=3.11"
+dependencies = [
+  "falsify-core",
+  "falsify-envs",
+  "falsify-evals",
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "httpx>=0.27",
+  "alembic>=1.13",
+  "psycopg[binary]>=3.2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/falsify_api"]
+
+[tool.uv.sources]
+falsify-core = { workspace = true }
+falsify-envs = { workspace = true }
+falsify-evals = { workspace = true }

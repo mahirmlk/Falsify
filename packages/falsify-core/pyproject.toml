@@ -1,0 +1,17 @@
+[project]
+name = "falsify-core"
+version = "0.1.0"
+description = "Domain contracts, scenario DSL, persistence models"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.9",
+  "pyyaml>=6.0",
+  "sqlalchemy>=2.0.36",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/falsify_core"]

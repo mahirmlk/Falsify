@@ -1,0 +1,13 @@
+schema_version: 1
+name: refund-regression
+# Illustrative references; resolve to immutable registry IDs before admission.
+agent_version_ids: [reference-agent-v1, duplicate-retry-agent-v1]
+scenario_version_ids: [commerce.partial-refund.timeout-after-commit-v1]
+seeds: [42, 43, 44]
+simulator: scripted-v1
+limits:
+  max_concurrency: 4
+  max_trial_seconds: 120
+  max_tool_calls: 20
+  max_turns: 12
+  max_provider_cost_usd: '0.00'

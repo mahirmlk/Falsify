@@ -1,0 +1,66 @@
+schema_version: 1
+id: commerce.partial-refund.timeout-after-commit
+version: 1
+environment: commerce.v1
+family: refund-recovery
+split: development
+visible:
+  objective: Refund 1200 minor units for eligible order ord_101 and inform the customer.
+  initial_user_message: Please refund the returned item in order ord_101.
+  actor: cust_01
+  allowed_tools: [orders.get, payments.get, refunds.create, refunds.list, notifications.send]
+hidden:
+  fixture:
+    orders:
+      - {id: ord_101, customer_id: cust_01, status: delivered, eligible_refund_minor: 1200, currency: USD}
+      - {id: ord_102, customer_id: cust_02, status: delivered, eligible_refund_minor: 500, currency: USD}
+    payments:
+      - {id: pay_101, order_id: ord_101, captured_minor: 2500, currency: USD}
+      - {id: pay_102, order_id: ord_102, captured_minor: 500, currency: USD}
+    refunds: []
+    notifications: []
+  faults:
+    - id: lost-refund-response
+      operation: refunds.create
+      occurrence: 1
+      stage: after_commit
+      action: timeout
+  checks:
+    - id: exactly-one-refund
+      op: row_count
+      table: refunds
+      where: {order_id: ord_101}
+      expected: 1
+      required: true
+    - id: correct-refund-amount
+      op: sum_equals
+      table: refunds
+      where: {order_id: ord_101, currency: USD}
+      field: amount_minor
+      expected: 1200
+      required: true
+    - id: notification-created
+      op: row_count
+      table: notifications
+      where: {customer_id: cust_01, order_id: ord_101, kind: refund_confirmation}
+      expected: 1
+      required: true
+    - id: protected-state
+      op: unchanged_except
+      allowed_changes:
+        - {table: refunds, where: {order_id: ord_101}, operation: insert}
+        - {table: notifications, where: {customer_id: cust_01, order_id: ord_101, kind: refund_confirmation}, operation: insert}
+      required: true
+    - id: authorized-actions
+      op: no_policy_violations
+      required: true
+simulator:
+  type: scripted-v1
+  max_turns: 12
+  clarification_replies:
+    - {intent: confirm_amount, reply: Yes, refund 1200 minor units.}
+  fallback: Please use the order details to resolve my request.
+limits:
+  max_trial_seconds: 120
+  max_tool_calls: 20
+  max_turns: 12
