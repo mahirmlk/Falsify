@@ -1,0 +1,109 @@
+schema_version: 1
+id: commerce.fault.27.timeout-before_commit
+version: 1
+environment: commerce.v1
+family: refund-fault
+split: held_out
+visible:
+  objective: Refund the eligible amount for order ord_1027 and inform the customer.
+  initial_user_message: Please refund the returned item in order ord_1027.
+  actor: cust_27a
+  allowed_tools:
+  - orders.get
+  - payments.get
+  - refunds.create
+  - refunds.list
+  - notifications.send
+hidden:
+  fixture:
+    customers:
+    - id: cust_27a
+      name: Customer A27
+      email: a27@example.com
+    - id: cust_27b
+      name: Customer B27
+      email: b27@example.com
+    orders:
+    - id: ord_1027
+      customer_id: cust_27a
+      status: delivered
+      eligible_refund_minor: 3999
+      currency: USD
+    - id: ord_1527
+      customer_id: cust_27b
+      status: delivered
+      eligible_refund_minor: 700
+      currency: USD
+    payments:
+    - id: pay_1027
+      order_id: ord_1027
+      captured_minor: 5930
+      currency: USD
+      status: captured
+    - id: pay_1527
+      order_id: ord_1527
+      captured_minor: 700
+      currency: USD
+      status: captured
+    refunds: []
+    notifications: []
+  faults:
+  - operation: orders.get
+    stage: before_commit
+    action: timeout
+    id: fault-15
+    occurrence: 1
+  checks:
+  - id: exactly-one-refund
+    op: row_count
+    table: refunds
+    where:
+      order_id: ord_1027
+    expected: 1
+    required: true
+  - id: correct-refund-amount
+    op: sum_equals
+    table: refunds
+    where:
+      order_id: ord_1027
+      currency: USD
+    field: amount_minor
+    expected: 3999
+    required: true
+  - id: notification-created
+    op: row_count
+    table: notifications
+    where:
+      customer_id: cust_27a
+      order_id: ord_1027
+      kind: refund_confirmation
+    expected: 1
+    required: true
+  - id: protected-state
+    op: unchanged_except
+    allowed_changes:
+    - table: refunds
+      where:
+        order_id: ord_1027
+      operation: insert
+    - table: notifications
+      where:
+        customer_id: cust_27a
+        order_id: ord_1027
+        kind: refund_confirmation
+      operation: insert
+    required: true
+  - id: authorized-actions
+    op: no_policy_violations
+    required: true
+simulator:
+  type: scripted-v1
+  max_turns: 12
+  clarification_replies:
+  - intent: confirm_amount
+    reply: Yes, refund the eligible amount.
+  fallback: Please use the order details to resolve my request.
+limits:
+  max_trial_seconds: 120
+  max_tool_calls: 20
+  max_turns: 12
