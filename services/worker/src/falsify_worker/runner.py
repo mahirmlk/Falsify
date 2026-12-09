@@ -113,6 +113,26 @@ class ToolSessionImpl:
             db.close()
 
 
+def _experiment_at_cap(db, job) -> bool:
+    """True when the job's experiment already runs at its max_concurrency."""
+    trial = db.query(dbmod.Trial).filter_by(id=job.trial_id).one_or_none()
+    if trial is None:
+        return True
+    exp = db.query(dbmod.Experiment).filter_by(id=trial.experiment_id).one_or_none()
+    if exp is None:
+        return True
+    cap = (exp.limits or {}).get("max_concurrency")
+    if not cap:
+        return False
+    active = (
+        db.query(dbmod.Job)
+        .join(dbmod.Trial, dbmod.Trial.id == dbmod.Job.trial_id)
+        .filter(dbmod.Trial.experiment_id == exp.id, dbmod.Job.state == "leased")
+        .count()
+    )
+    return active >= int(cap)
+
+
 def claim_job(factory, worker_id: str, lease_seconds: int = 90, tenant_id: str | None = None) -> tuple[str, int] | None:
     db = factory()
     try:
@@ -123,25 +143,27 @@ def claim_job(factory, worker_id: str, lease_seconds: int = 90, tenant_id: str |
             q = db.query(dbmod.Job)
             if tenant_id:
                 q = q.filter(dbmod.Job.tenant_id == tenant_id)
-            job = (
+            candidates = (
                 q.filter(
                     ((dbmod.Job.state == "queued") & (dbmod.Job.available_at <= now))
                     | ((dbmod.Job.state == "leased") & (dbmod.Job.lease_expires_at < now))
                 )
                 .order_by(dbmod.Job.created_at)
-                .limit(1)
+                .limit(50)
                 .with_for_update(skip_locked=True)
-                .first()
+                .all()
             )
-            if job is None:
-                db.rollback()
-                return None
-            job.state = "leased"
-            job.lease_owner = worker_id
-            job.lease_expires_at = expires
-            job.epoch += 1
-            db.commit()
-            return job.id, job.epoch
+            for job in candidates:
+                if _experiment_at_cap(db, job):
+                    continue
+                job.state = "leased"
+                job.lease_owner = worker_id
+                job.lease_expires_at = expires
+                job.epoch += 1
+                db.commit()
+                return job.id, job.epoch
+            db.rollback()
+            return None
 
         cq = db.query(dbmod.Job)
         if tenant_id:
@@ -159,6 +181,8 @@ def claim_job(factory, worker_id: str, lease_seconds: int = 90, tenant_id: str |
                 job.state == "leased" and lease_exp is not None and lease_exp < now
             )
             if not claimable:
+                continue
+            if _experiment_at_cap(db, job):
                 continue
             new_epoch = job.epoch + 1
             result = db.execute(
@@ -233,11 +257,42 @@ def derive_experiment_status(db, experiment_id: str) -> str:
     return exp.status
 
 
+LEASE_SECONDS = 90
+
+
+def _start_heartbeat(factory, job_id: str, epoch: int, worker_id: str):
+    """Renew the job lease while a (possibly slow) adapter step runs."""
+    stop = threading.Event()
+
+    def beat():
+        while not stop.wait(LEASE_SECONDS / 3):
+            db = factory()
+            try:
+                result = db.execute(
+                    update(dbmod.Job)
+                    .where(dbmod.Job.id == job_id, dbmod.Job.epoch == epoch,
+                           dbmod.Job.lease_owner == worker_id, dbmod.Job.state == "leased")
+                    .values(lease_expires_at=_now() + timedelta(seconds=LEASE_SECONDS))
+                )
+                db.commit()
+                _ = result
+            except Exception:
+                db.rollback()
+            finally:
+                db.close()
+
+    thread = threading.Thread(target=beat, daemon=True, name=f"lease-heartbeat-{job_id[:8]}")
+    thread.start()
+    return stop, thread
+
+
 def run_attempt(factory, job_id: str, epoch: int, worker_id: str, artifacts: ArtifactStore) -> str:
     """Execute one leased trial. Returns terminal trial status."""
     db = factory()
     started_wall = time.monotonic()
     attempt_id = trial_id = experiment_id = tenant_id = ""
+    heartbeat_stop = None
+    heartbeat_thread = None
     try:
         job = db.query(dbmod.Job).filter_by(id=job_id).one()
         attempt = db.query(dbmod.TrialAttempt).filter_by(id=job.attempt_id).one()
@@ -274,8 +329,15 @@ def run_attempt(factory, job_id: str, epoch: int, worker_id: str, artifacts: Art
         attempt.status = "running"
         db.commit()
 
+        heartbeat_stop, heartbeat_thread = _start_heartbeat(factory, job_id, epoch, worker_id)
         session = ToolSessionImpl(factory, attempt_id, spec, capability, max_tool_calls=max_tool_calls)
-        adapter = build_adapter(agent.adapter_kind, agent_version.config or {})
+        adapter_config = dict(agent_version.config or {})
+        if agent.adapter_kind == "llm" and limits.get("max_provider_cost_usd"):
+            try:
+                adapter_config.setdefault("max_cost_usd", float(limits["max_provider_cost_usd"]))
+            except (TypeError, ValueError):
+                pass
+        adapter = build_adapter(agent.adapter_kind, adapter_config)
         simulator = ScriptedSimulator(spec)
         handle = adapter.start(spec.visible_payload(), list(spec.visible.allowed_tools), session)
         append_event(db, tenant_id, attempt_id, "user_message", simulator.initial_message())
@@ -427,11 +489,22 @@ def run_attempt(factory, job_id: str, epoch: int, worker_id: str, artifacts: Art
             pdb.add(dbmod.Artifact(tenant_id=tenant_id, object_key=okey, checksum=checksum,
                                    size_bytes=size, media_type="application/json", state="ready"))
             artifact_ok = True
+            local_kinds = ("reference", "oracle", "noop", "false-success", "duplicate-retry")
+            adapter_usage = getattr(adapter, "usage", None) or {}
+            est_cost = None
+            if callable(getattr(adapter, "estimated_cost_usd", None)):
+                est_cost = adapter.estimated_cost_usd()
+            tokens_seen = bool(adapter_usage) and any(int(v or 0) > 0 for v in adapter_usage.values())
+            if agent.adapter_kind in local_kinds:
+                coverage, actual = "complete_local", 0.0
+            elif tokens_seen:
+                coverage, actual = "provider_reported", est_cost
+            else:
+                coverage, actual = "unknown", None
             pdb.add(dbmod.UsageLedger(tenant_id=tenant_id, experiment_id=experiment_id, attempt_id=attempt_id,
-                                      source=agent.adapter_kind, model_id=agent_version.model_id,
-                                      estimated_usd=0.0,
-                                      actual_usd=0.0 if agent.adapter_kind in ("reference", "oracle", "noop", "false-success", "duplicate-retry") else None,
-                                      coverage="complete_local" if agent.adapter_kind in ("reference", "oracle", "noop", "false-success", "duplicate-retry") else "unknown"))
+                                      source=agent.adapter_kind, model_id=agent_version.model_id or getattr(adapter, "model", None),
+                                      estimated_usd=float(est_cost or 0.0), actual_usd=actual,
+                                      coverage=coverage))
             pdb.commit()
         finally:
             pdb.close()
@@ -454,6 +527,10 @@ def run_attempt(factory, job_id: str, epoch: int, worker_id: str, artifacts: Art
             return _finalize(factory, job_id, epoch, attempt_id, "infra_error", None, worker_id, db)
         return "infra_error"
     finally:
+        if heartbeat_stop is not None:
+            heartbeat_stop.set()
+            if heartbeat_thread is not None:
+                heartbeat_thread.join(timeout=2)
         db.close()
 
 
@@ -506,13 +583,15 @@ def run_until_idle(factory, worker_id: str, artifacts: ArtifactStore, max_trials
     return ran
 
 
-class EmbeddedWorker(threading.Thread):
-    def __init__(self, factory, artifacts: ArtifactStore, worker_id: str = "embedded-1"):
-        super().__init__(daemon=True, name="falsify-embedded-worker")
+class _WorkerLoop(threading.Thread):
+    """One claim/run loop. Several loops share a factory for parallelism."""
+
+    def __init__(self, factory, artifacts: ArtifactStore, worker_id: str, stop_event: threading.Event):
+        super().__init__(daemon=True, name=f"falsify-worker-{worker_id}")
         self.factory = factory
         self.artifacts = artifacts
         self.worker_id = worker_id
-        self.stop_event = threading.Event()
+        self.stop_event = stop_event
 
     def run(self):
         while not self.stop_event.is_set():
@@ -528,16 +607,49 @@ class EmbeddedWorker(threading.Thread):
                 self.stop_event.wait(0.5)
 
 
+def _concurrency_from_env(default: int = 4) -> int:
+    try:
+        return max(1, int(os.environ.get("FALSIFY_WORKER_CONCURRENCY", str(default))))
+    except ValueError:
+        return default
+
+
+class EmbeddedWorker:
+    """Container that starts N claim loops (default from env, min 1)."""
+
+    def __init__(self, factory, artifacts: ArtifactStore, worker_id: str = "embedded-1", concurrency: int | None = None):
+        self.factory = factory
+        self.artifacts = artifacts
+        self.worker_id = worker_id
+        self.concurrency = concurrency if concurrency is not None else _concurrency_from_env()
+        self.stop_event = threading.Event()
+        self.loops: list[_WorkerLoop] = []
+
+    def start(self):
+        for i in range(self.concurrency):
+            loop = _WorkerLoop(self.factory, self.artifacts, f"{self.worker_id}-{i}", self.stop_event)
+            loop.start()
+            self.loops.append(loop)
+
+    def stop(self):
+        self.stop_event.set()
+
+
 def main() -> None:
     engine = make_engine()
     factory = make_session_factory(engine)
     worker_id = os.environ.get("FALSIFY_WORKER_ID", f"worker-{secrets.token_hex(4)}")
     artifacts = ArtifactStore()
-    print(f"falsify-worker {worker_id} polling {database_url()}", flush=True)
+    worker = EmbeddedWorker(factory, artifacts, worker_id, concurrency=_concurrency_from_env())
+    print(f"falsify-worker {worker_id} polling {database_url()} concurrency={worker.concurrency}", flush=True)
+    worker.start()
     try:
         while True:
-            ran = run_until_idle(factory, worker_id, artifacts)
-            if ran == 0:
-                time.sleep(0.5)
+            time.sleep(3600)
     except KeyboardInterrupt:
+        worker.stop()
         print("worker stopped", flush=True)
+
+
+if __name__ == "__main__":
+    main()
