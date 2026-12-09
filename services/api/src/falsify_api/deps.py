@@ -32,6 +32,7 @@ class Ctx:
     role: str = ""
     membership: dbmod.Membership | None = None
     auth_kind: str = "api_key"  # api_key | session_cookie | session_token
+    scopes: list = field(default_factory=list)  # API-key scopes (ignored for sessions)
     request_id: str = ""
 
     @property
@@ -45,6 +46,13 @@ class Ctx:
     def require_role(self, minimum: str) -> None:
         if ROLE_RANK.get(Role(self.role), 0) < ROLE_RANK[Role(minimum)]:
             raise ApiError(403, "forbidden", f"role {minimum} required")
+        # API keys carry scopes: editor-or-higher operations are mutations
+        # and require the "write" scope (or legacy "*"). Read-only keys
+        # keep working for viewer-level endpoints.
+        if self.auth_kind == "api_key" and ROLE_RANK[Role(minimum)] >= ROLE_RANK[Role("editor")]:
+            scopes = self.scopes or ["*"]
+            if "*" not in scopes and "write" not in scopes:
+                raise ApiError(403, "scope_required", "API key lacks the write scope for this operation")
 
 
 def _membership(db: Session, user_id: str, tenant_id: str) -> dbmod.Membership | None:
@@ -79,6 +87,7 @@ def resolve_ctx(request: Request, db: Session, settings: Settings) -> Ctx:
             if m is None:
                 raise ApiError(401, "unauthenticated", "API key owner is not a tenant member")
             ctx.membership, ctx.role, ctx.auth_kind = m, m.role, "api_key"
+            ctx.scopes = list(matched.scopes or ["*"])
             return ctx
         # Session token (SDK / tests).
         sess = db.query(dbmod.Session).filter_by(token_hash=hash_token(token)).one_or_none()
@@ -91,11 +100,15 @@ def resolve_ctx(request: Request, db: Session, settings: Settings) -> Ctx:
         sess = db.query(dbmod.Session).filter_by(token_hash=hash_token(cookie_token)).one_or_none()
         if sess is None or not _session_valid(sess):
             raise ApiError(401, "unauthenticated", "invalid session")
-        # CSRF double-submit for cookie-authenticated mutations.
+        # CSRF for cookie-authenticated mutations: the header token must
+        # hash to the value the server stored on the session row at login.
+        # (Comparing the client-supplied cookie against the header alone
+        # would accept any self-consistent pair an attacker invents.)
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-            expected = request.cookies.get("falsify_csrf", "")
+            import hmac as _hmac
+
             provided = request.headers.get("X-CSRF-Token", "")
-            if not expected or expected != provided:
+            if not sess.csrf_hash or not provided or not _hmac.compare_digest(hash_token(provided), sess.csrf_hash):
                 raise ApiError(403, "csrf_failed", "missing or invalid CSRF token header")
         return _from_session(ctx, sess, "session_cookie", request)
 
