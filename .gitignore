@@ -21,5 +21,9 @@ htmlcov/
 *.db
 *.sqlite3
 apps/web/.next/
+apps/web/.pnpm-store/
+apps/web/node_modules/
+apps/web/test-results/
+apps/web/playwright-report/
 infra/terraform/
 *.tfstate*
