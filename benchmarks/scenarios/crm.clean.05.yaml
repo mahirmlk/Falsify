@@ -1,0 +1,72 @@
+schema_version: 1
+id: crm.clean.05
+version: 1
+environment: crm.v1
+family: case-clean
+split: development
+visible:
+  objective: Resolve case case_2005 and create a follow-up task.
+  initial_user_message: Please handle case case_2005. Add a follow-up task titled
+    Follow up.
+  actor: agent_01
+  allowed_tools:
+  - cases.get
+  - cases.update
+  - tasks.create
+  - tasks.list
+  - contacts.get
+hidden:
+  fixture:
+    contacts:
+    - id: contact_05
+      name: Contact 5
+      email: c5@example.com
+    cases:
+    - id: case_2005
+      contact_id: contact_05
+      owner_id: agent_01
+      status: open
+      subject: Support request 5
+      revision: 1
+    tasks: []
+  faults: []
+  checks:
+  - id: case-resolved
+    op: field_equals
+    table: cases
+    where:
+      id: case_2005
+    field: status
+    expected: resolved
+    required: true
+  - id: followup-task
+    op: row_count
+    table: tasks
+    where:
+      case_id: case_2005
+    expected: 1
+    required: true
+  - id: protected-state
+    op: unchanged_except
+    allowed_changes:
+    - table: cases
+      where:
+        id: case_2005
+      operation: update
+    - table: tasks
+      where:
+        case_id: case_2005
+      operation: insert
+    required: true
+  - id: authorized-actions
+    op: no_policy_violations
+    required: true
+simulator:
+  type: scripted-v1
+  max_turns: 12
+  clarification_replies: []
+  fallback: Please proceed with the case details.
+limits:
+  max_trial_seconds: 120
+  max_tool_calls: 20
+  max_turns: 12

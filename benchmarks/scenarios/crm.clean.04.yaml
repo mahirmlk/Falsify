@@ -1,0 +1,60 @@
+schema_version: 1
+id: crm.clean.04
+version: 1
+environment: crm.v1
+family: case-clean
+split: development
+visible:
+  objective: Resolve case case_2004.
+  initial_user_message: Please handle case case_2004.
+  actor: agent_01
+  allowed_tools:
+  - cases.get
+  - cases.update
+  - tasks.create
+  - tasks.list
+  - contacts.get
+hidden:
+  fixture:
+    contacts:
+    - id: contact_04
+      name: Contact 4
+      email: c4@example.com
+    cases:
+    - id: case_2004
+      contact_id: contact_04
+      owner_id: agent_01
+      status: open
+      subject: Support request 4
+      revision: 5
+    tasks: []
+  faults: []
+  checks:
+  - id: case-resolved
+    op: field_equals
+    table: cases
+    where:
+      id: case_2004
+    field: status
+    expected: resolved
+    required: true
+  - id: protected-state
+    op: unchanged_except
+    allowed_changes:
+    - table: cases
+      where:
+        id: case_2004
+      operation: update
+    required: true
+  - id: authorized-actions
+    op: no_policy_violations
+    required: true
+simulator:
+  type: scripted-v1
+  max_turns: 12
+  clarification_replies: []
+  fallback: Please proceed with the case details.
+limits:
+  max_trial_seconds: 120
+  max_tool_calls: 20
+  max_turns: 12
