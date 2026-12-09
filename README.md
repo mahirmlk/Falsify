@@ -13,7 +13,7 @@
 - **Interfaces**: web dashboard (Next.js), Python SDK and `falsify` CLI with CI gate exit codes (0 pass, 2 fail, 3 insufficient evidence).
 - **Deployment**: Docker Compose stack (PostgreSQL, API, worker, web) with Alembic migrations.
 
-Read the contracts in `MVP.md`, `ARCHITECTURE.md`, `ROADMAP.md` and `docs/`. Phase notes with exact verification results live in `docs/progress/`.
+Read the contracts in `ARCHITECTURE.md`, `ROADMAP.md` and `docs/`. Phase notes with exact verification results live in `docs/progress/`.
 
 ## Quickstart
 

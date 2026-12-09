@@ -2,7 +2,7 @@
 
 ## Mission and authority
 
-Build the product defined in `MVP.md` and the contracts in `docs/`. `ARCHITECTURE.md` defines boundaries; detailed contracts take precedence within their domains. When documents conflict, record an ADR and explicitly resolve the conflict before proceeding. Do not broaden scope silently. Do not assume Falsify is an agent builder or a prompt scoring UI.
+Build the product defined in `.hidden_docs/MVP.md` (local-only, gitignored) and the contracts in `docs/`. `ARCHITECTURE.md` defines boundaries; detailed contracts take precedence within their domains. When documents conflict, record an ADR and explicitly resolve the conflict before proceeding. Do not broaden scope silently. Do not assume Falsify is an agent builder or a prompt scoring UI.
 
 ## Workflow
 
