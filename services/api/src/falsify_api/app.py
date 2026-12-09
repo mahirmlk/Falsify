@@ -63,6 +63,9 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
 
     artifacts = ArtifactStore(settings.artifact_dir)
     auth_limiter = AuthRateLimiter(settings.auth_max_attempts, settings.auth_window_seconds)
+    # Precomputed dummy hash so login costs the same PBKDF2 work for unknown
+    # emails as for known ones (no account-enumeration timing shortcut).
+    _dummy_password_hash = hash_password("timing-equalization-dummy-not-a-real-password")
     worker_holder: dict = {}
 
     from contextlib import asynccontextmanager
@@ -94,17 +97,31 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
 
     _origins = [o.strip() for o in _os.environ.get("FALSIFY_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if o.strip()]
     app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=True,
-                       allow_methods=["*"], allow_headers=["*"])
+                       allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+                       allow_headers=["Authorization", "Content-Type", "X-CSRF-Token",
+                                      "X-Tenant-Id", "Idempotency-Key", "X-Trial-Token"])
+
+    _MAX_BODY_BYTES = 1_000_000
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
         request.state.request_id = uuid.uuid4().hex
+        # Reject oversized bodies (scenario specs are small JSON documents).
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > _MAX_BODY_BYTES:
+            return envelope(413, "payload_too_large", "request body exceeds the 1 MB limit",
+                            request.state.request_id, {})
         try:
             request.state.raw_body = await request.body()
         except Exception:
             request.state.raw_body = b""
+        if len(request.state.raw_body) > _MAX_BODY_BYTES:
+            return envelope(413, "payload_too_large", "request body exceeds the 1 MB limit",
+                            request.state.request_id, {})
         response = await call_next(request)
         response.headers["X-Request-Id"] = request.state.request_id
+        if settings.secure_cookies:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return response
 
     @app.exception_handler(ApiError)
@@ -140,6 +157,7 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
         token = new_token()
         csrf = new_token()
         db.add(dbmod.Session(user_id=user.id, tenant_id=tenant.id, token_hash=hash_token(token),
+                             csrf_hash=hash_token(csrf),
                              expires_at=dbmod.utcnow() + timedelta(days=settings.session_ttl_days)))
         return token, csrf
 
@@ -190,7 +208,10 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
         password = str(payload.get("password", ""))
         auth_limiter.check(_auth_key(request, email))
         user = db.query(dbmod.User).filter_by(email=email).one_or_none()
-        if user is None or not verify_password(password, user.password_hash):
+        if user is None:
+            verify_password(password, _dummy_password_hash)  # timing equalization
+            raise ApiError(401, "unauthenticated", "invalid email or password")
+        if not verify_password(password, user.password_hash):
             raise ApiError(401, "unauthenticated", "invalid email or password")
         tenant_id = str(payload.get("tenant_id") or request.headers.get("X-Tenant-Id") or "")
         membership = None
@@ -269,14 +290,18 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
 
     # -- API keys -----------------------------------------------------------
     @app.post("/v1/api-keys")
-    def create_api_key(ctx: Ctx = Depends(get_ctx)):
+    async def create_api_key(request: Request, ctx: Ctx = Depends(get_ctx)):
         ctx.require_role("editor")
+        payload = _json(request)
+        raw_scopes = payload.get("scopes") or ["read", "write"]
+        if not isinstance(raw_scopes, list) or not raw_scopes or not set(raw_scopes) <= {"read", "write", "*"}:
+            raise ApiError(422, "validation_error", "scopes must be a non-empty subset of [read, write, *]")
         key, prefix, khash = make_api_key()
-        row = dbmod.ApiKey(tenant_id=ctx.tenant_id, user_id=ctx.user_id, prefix=prefix, key_hash=khash, scopes=["*"])
+        row = dbmod.ApiKey(tenant_id=ctx.tenant_id, user_id=ctx.user_id, prefix=prefix, key_hash=khash, scopes=list(raw_scopes))
         ctx.db.add(row)
         audit(ctx, "api_key.create", row.id)
         ctx.db.commit()
-        return {"id": row.id, "api_key": key, "prefix": prefix,
+        return {"id": row.id, "api_key": key, "prefix": prefix, "scopes": list(row.scopes),
                 "warning": "store this key now; it will not be shown again"}
 
     @app.get("/v1/api-keys")
@@ -602,7 +627,11 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
         exp = _get_experiment(ctx, experiment_id)
 
         def gen():
-            cursor = after
+            # Event seq is per-attempt, so cursors must be per-attempt too:
+            # a single global cursor would skip events from other attempts
+            # whose seq restarts at 1. `after` seeds every attempt (legacy
+            # single-cursor clients; the web client refetches on any event).
+            cursors: dict[str, int] = {}
             idle = 0
             while True:
                 db = engine_factory()
@@ -611,17 +640,20 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
                     attempt_ids = [a.id for t in trials for a in db.query(dbmod.TrialAttempt).filter_by(trial_id=t.id).all()]
                     rows = []
                     if attempt_ids:
-                        rows = (
+                        fetched = (
                             db.query(dbmod.Event)
-                            .filter(dbmod.Event.attempt_id.in_(attempt_ids), dbmod.Event.seq > cursor)
+                            .filter(dbmod.Event.attempt_id.in_(attempt_ids), dbmod.Event.seq > after)
                             .order_by(dbmod.Event.created_at, dbmod.Event.seq)
-                            .limit(100)
+                            .limit(500)
                             .all()
                         )
+                        rows = [e for e in fetched if e.seq > cursors.get(e.attempt_id, after)][:100]
                     terminal = all(t.status in ("completed", "infra_error", "timed_out", "cancelled") for t in trials) and bool(trials)
                     for e in rows:
-                        cursor = max(cursor, e.seq)
-                        yield f"id: {e.seq}\nevent: update\ndata: {json.dumps({'attempt_id': e.attempt_id, 'seq': e.seq, 'type': e.type, 'payload': e.payload})}\n\n"
+                        cursors[e.attempt_id] = max(cursors.get(e.attempt_id, after), e.seq)
+                        yield f"id: {e.attempt_id}:{e.seq}\nevent: update\ndata: {json.dumps({'attempt_id': e.attempt_id, 'seq': e.seq, 'type': e.type, 'payload': e.payload})}\n\n"
+                    if rows:
+                        idle = 0
                     if terminal and not rows:
                         yield ": terminal\n\n"
                         break
@@ -865,6 +897,7 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
     # -- runner + runtime ------------------------------------------------------------
     @app.post("/v1/runner/claim")
     async def runner_claim(request: Request, ctx: Ctx = Depends(get_ctx)):
+        ctx.require_role("editor")
         payload = _json(request)
         worker_id = str(payload.get("worker_id") or f"runner-{ctx.user_id[:8]}")
         # Reaping and claiming happen inside the worker process normally; the
@@ -887,6 +920,7 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
 
     @app.post("/v1/runner/trials/{trial_id}/events")
     async def runner_events(trial_id: str, request: Request, ctx: Ctx = Depends(get_ctx)):
+        ctx.require_role("editor")
         payload = _json(request)
         trial = ctx.db.query(dbmod.Trial).filter_by(id=trial_id, tenant_id=ctx.tenant_id).one_or_none()
         if trial is None:
