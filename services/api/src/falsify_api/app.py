@@ -24,7 +24,7 @@ from falsify_evals.metrics import summarize
 from sqlalchemy.orm import Session
 
 from .config import Settings
-from .deps import ApiError, Ctx, audit, idempotency_lookup, idempotency_store, paginate, resolve_ctx
+from .deps import ApiError, AuthRateLimiter, Ctx, audit, idempotency_lookup, idempotency_store, paginate, resolve_ctx
 from .domain import (
     build_json_export,
     build_junit,
@@ -34,6 +34,7 @@ from .domain import (
     seed_tenant,
     trial_evidence,
     trial_metric_dict,
+    trial_metric_dicts,
 )
 
 
@@ -47,16 +48,42 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
     engine_factory = session_factory
     if engine_factory is None:
         engine = make_engine()
-        init_db(engine)
+        import os as _os_env
+
+        if _os_env.environ.get("FALSIFY_AUTO_MIGRATE", "") in ("1", "true"):
+            from falsify_core.migrate import run_migrations
+
+            run_migrations(str(engine.url))
+        else:
+            init_db(engine)
         engine_factory = make_session_factory(engine)
     embedded = settings.embedded_worker if start_embedded is None else start_embedded
 
     from falsify_worker.runner import ArtifactStore, EmbeddedWorker, claim_job, derive_experiment_status
 
     artifacts = ArtifactStore(settings.artifact_dir)
+    auth_limiter = AuthRateLimiter(settings.auth_max_attempts, settings.auth_window_seconds)
     worker_holder: dict = {}
 
-    app = FastAPI(title="Falsify API", version="0.1.0")
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        db = engine_factory()
+        try:
+            seed_environments(db)
+        finally:
+            db.close()
+        if embedded:
+            worker = EmbeddedWorker(engine_factory, artifacts, concurrency=settings.worker_concurrency)
+            worker.start()
+            worker_holder["worker"] = worker
+        yield
+        worker = worker_holder.get("worker")
+        if worker is not None:
+            worker.stop()
+
+    app = FastAPI(title="Falsify API", version="0.1.0", lifespan=lifespan)
     app.state.factory = engine_factory
     app.state.settings = settings
     app.state.artifacts = artifacts
@@ -121,11 +148,15 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
                 "tenant": {"id": tenant.id, "name": tenant.name}, "role": role,
                 "access_token": token, "csrf_token": csrf, "token_type": "bearer"}
         resp = JSONResponse(body)
-        resp.set_cookie("falsify_session", token, httponly=True, samesite="lax",
+        resp.set_cookie("falsify_session", token, httponly=True, samesite="lax", secure=settings.secure_cookies,
                         max_age=settings.session_ttl_days * 86400, path="/")
-        resp.set_cookie("falsify_csrf", csrf, httponly=False, samesite="lax",
+        resp.set_cookie("falsify_csrf", csrf, httponly=False, samesite="lax", secure=settings.secure_cookies,
                         max_age=settings.session_ttl_days * 86400, path="/")
         return resp
+
+    def _auth_key(request: Request, email: str) -> str:
+        ip = request.client.host if request.client else "unknown"
+        return f"{ip}:{email}"
 
     @app.post("/v1/auth/signup")
     async def signup(request: Request, db: Session = Depends(get_db)):
@@ -134,6 +165,7 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
         password = str(payload.get("password", ""))
         name = str(payload.get("name", ""))
         workspace = str(payload.get("workspace_name") or payload.get("tenant_name") or "My Workspace")
+        auth_limiter.check(_auth_key(request, email))
         if "@" not in email or len(password) < 8:
             raise ApiError(422, "validation_error", "a valid email and password of at least 8 characters are required")
         if db.query(dbmod.User).filter_by(email=email).one_or_none() is not None:
@@ -156,6 +188,7 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
         payload = _json(request)
         email = str(payload.get("email", "")).strip().lower()
         password = str(payload.get("password", ""))
+        auth_limiter.check(_auth_key(request, email))
         user = db.query(dbmod.User).filter_by(email=email).one_or_none()
         if user is None or not verify_password(password, user.password_hash):
             raise ApiError(401, "unauthenticated", "invalid email or password")
@@ -510,7 +543,7 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
 
     def _experiment_trials(ctx: Ctx, experiment_id: str) -> list[dict]:
         trials = ctx.db.query(dbmod.Trial).filter_by(experiment_id=experiment_id, tenant_id=ctx.tenant_id).order_by(dbmod.Trial.created_at).all()
-        return [trial_metric_dict(ctx.db, t) for t in trials]
+        return trial_metric_dicts(ctx.db, trials)
 
     @app.get("/v1/experiments")
     def list_experiments(ctx: Ctx = Depends(get_ctx), limit: int = 50, offset: int = 0):
@@ -542,7 +575,7 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
         if verdict:
             q = q.filter_by(verdict=verdict)
         rows, total = paginate(q.order_by(dbmod.Trial.created_at), limit, offset)
-        return {"trials": [trial_metric_dict(ctx.db, t) for t in rows], "total": total}
+        return {"trials": trial_metric_dicts(ctx.db, rows), "total": total}
 
     @app.post("/v1/experiments/{experiment_id}/cancel", status_code=202)
     def cancel_experiment(experiment_id: str, ctx: Ctx = Depends(get_ctx)):
@@ -808,7 +841,7 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
             ctx.db.query(dbmod.Trial).filter_by(tenant_id=ctx.tenant_id)
             .order_by(dbmod.Trial.created_at.desc()).limit(max(1, min(2000, limit))).all()
         )
-        dicts = [trial_metric_dict(ctx.db, t) for t in trials]
+        dicts = trial_metric_dicts(ctx.db, trials)
         return {"summary": summarize(dicts), "trials_considered": len(dicts)}
 
     @app.get("/v1/audit")
@@ -860,54 +893,55 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
             raise ApiError(404, "not_found", "trial not found")
         job = ctx.db.query(dbmod.Job).filter_by(trial_id=trial.id).one_or_none()
         epoch = payload.get("epoch")
-        if job is not None and epoch is not None and int(epoch) != job.epoch:
+        if epoch is None:
+            raise ApiError(422, "validation_error", "epoch is required for fenced runner events")
+        if job is not None and int(epoch) != job.epoch:
             raise ApiError(409, "conflict", "stale fencing epoch")
         attempt = latest_attempt(ctx.db, trial.id)
         if attempt is None:
             raise ApiError(404, "not_found", "attempt not found")
         from falsify_worker.runner import append_event
 
+        # A customer runner reports progress only. Verifier-sensitive event
+        # types are owned by the trusted worker and must not be forgeable.
+        reserved = {"fault_triggered", "trial_terminal", "state_frozen", "trial_provisioned",
+                    "evidence_missing", "lease_expired", "stale_worker_rejected", "policy_denied",
+                    "tool_call", "tool_result"}
+        accepted = 0
         for event in payload.get("events") or []:
-            append_event(ctx.db, ctx.tenant_id, attempt.id, str(event.get("type", "runner_event")), event.get("payload") or {})
+            etype = str(event.get("type", "runner_event"))
+            if etype in reserved or not etype.startswith("runner_"):
+                raise ApiError(422, "validation_error", f"runner event type not allowed: {etype}")
+            append_event(ctx.db, ctx.tenant_id, attempt.id, etype, event.get("payload") or {})
+            accepted += 1
         ctx.db.commit()
-        return {"trial_id": trial.id, "accepted": len(payload.get("events") or [])}
+        return {"trial_id": trial.id, "accepted": accepted}
 
     @app.post("/v1/runtime/trials/{trial_id}/tools/{operation}")
     async def runtime_tool(trial_id: str, operation: str, request: Request):
         payload = _json(request)
+        token = request.headers.get("X-Trial-Token", "")
+        if not token:
+            raise ApiError(401, "unauthenticated", "X-Trial-Token capability token is required")
         db = engine_factory()
         try:
             trial = db.query(dbmod.Trial).filter_by(id=trial_id).one_or_none()
             if trial is None:
                 raise ApiError(404, "not_found", "trial not found")
             attempt = latest_attempt(db, trial.id)
+            if attempt is None or not attempt.capability_hash or hash_token(token) != attempt.capability_hash:
+                raise ApiError(401, "unauthenticated", "invalid trial capability token")
             sv = db.query(dbmod.ScenarioVersion).filter_by(id=trial.scenario_version_id).one()
             spec = ScenarioSpec.model_validate(sv.spec)
-            token = request.headers.get("X-Trial-Token", "")
             result = Gateway().call(
                 db, attempt=attempt, spec=spec, call_id=str(payload.get("call_id") or "runtime-1"),
                 operation=operation, args=payload.get("args") or {},
                 idempotency_key=str(payload.get("idempotency_key") or "runtime-key"),
-                capability_token=token or None,
+                capability_token=token,
             )
             return result
         finally:
             db.close()
-
-    # -- startup ---------------------------------------------------------------------
-    @app.on_event("startup")
-    def _startup():
-        db = engine_factory()
-        try:
-            seed_environments(db)
-        finally:
-            db.close()
-        if embedded:
-            from falsify_worker.runner import ArtifactStore as _AS
-
-            worker = EmbeddedWorker(engine_factory, artifacts)
-            worker.start()
-            worker_holder["worker"] = worker
 
     return app
 
