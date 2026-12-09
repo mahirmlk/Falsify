@@ -2,36 +2,58 @@
 
 > Don't trust intelligence. Test it.
 
-**Stateful agent evaluation infrastructure / Evaluation as a Service.** Falsify is the original Verity concept under a new brand. It measures whether an agent actually accomplishes an objective inside a controlled business environment, not merely whether its answer sounds convincing.
+**Stateful agent evaluation infrastructure / Evaluation as a Service.** Falsify measures whether an agent actually accomplishes an objective inside a controlled business environment, not merely whether its answer sounds convincing. Given identical initial business state, each agent version attempts a task through the public tool interface; an independent verifier compares the frozen end state and side-effect history. A fluent response is not evidence of success.
 
-This repository kit is a greenfield implementation specification, not a working application. All numeric targets are proposed acceptance gates, not results. Falsify is independent of Helion, Orvian and Evolve; integration with them is optional.
+## What is implemented
 
-## Read in order
+- **Control plane** (FastAPI): workspaces with owner/editor/viewer/auditor roles, email/password sessions (HttpOnly cookie + CSRF) and hashed API keys, agent registry with immutable versions, versioned scenarios (visible vs hidden specs), experiments with admission quotas and immutable manifests, comparisons with a versioned release gate, JSON/JUnit exports via signed download URLs, audit trail.
+- **Environments**: commerce (customers, orders, payments, refunds, notifications) and CRM (contacts, cases, tasks) transactional mock domains behind a trial-scoped tool gateway with capability tokens, idempotency ledger, policy decisions and fault injection (before/after-commit timeout, rate limit, unavailable, malformed, stale revision).
+- **Evaluation runtime**: durable jobs with leases, fencing epochs and heartbeat renewal; fresh fixture state per trial; scripted user simulator; deterministic reference/no-op/false-success/duplicate-retry/wrong-amount agents plus SSRF-guarded HTTP and opt-in LLM adapters; independent verifier over frozen state (field_equals, row_count, sum_equals, unchanged_except, no_policy_violations).
+- **Benchmark**: 60 synthetic scenarios (40 commerce, 20 CRM; 48 development / 12 held-out by sub-family) with golden controls in the test suite.
+- **Interfaces**: web dashboard (Next.js), Python SDK and `falsify` CLI with CI gate exit codes (0 pass, 2 fail, 3 insufficient evidence).
+- **Deployment**: Docker Compose stack (PostgreSQL, API, worker, web) with Alembic migrations.
 
-| File | Responsibility |
-|---|---|
-| `AGENTS.md` | Coding-agent rules, implementation discipline, definition of done |
-| `MVP.md` | Product scope, flagship demo, functional requirements and non-goals |
-| `ARCHITECTURE.md` | System boundaries, runtime lifecycle, technology and repository structure |
-| `docs/ENVIRONMENT_SPEC.md` | Stateful mock business environments, scenario DSL, adapters, fault semantics |
-| `docs/EVALS.md` | Independent verification, metrics, repeated trials, statistical comparisons |
-| `docs/API.md` | Versioned REST, SDK/CLI and CI contracts |
-| `docs/DATA_MODEL.md` | Persistence, tenancy, leases, evidence and retention |
-| `docs/SECURITY.md` | Threat model, isolation policy, operational controls |
-| `docs/FRONTEND.md` | Product UX, pages, visualizations and accessibility |
-| `docs/TEST_PLAN.md` | Correctness, failure tests, security, performance and release gates |
-| `docs/DEPLOYMENT.md` | Local Windows/WSL2 workflow, cloud deployment, cost, CI/CD and cleanup |
-| `ROADMAP.md` | Ordered milestones and implementation exit criteria |
-| `docs/REFERENCES.md` | Research foundations and differentiation |
-| `examples/refund-scenario.yaml` | Illustrative versioned scenario contract |
-| `examples/experiment.yaml` | Illustrative experiment and budget contract |
+Read the contracts in `MVP.md`, `ARCHITECTURE.md`, `ROADMAP.md` and `docs/`. Phase notes with exact verification results live in `docs/progress/`.
 
-## First vertical slice
+## Quickstart
 
-Create a tenant → register a trusted agent adapter → choose the refund scenario → allocate fresh state → execute real tool calls against a simulated shop → verify exact monetary and ownership invariants → show a signed-in user's trace and evidence → export JSON/JUnit. Make that work end to end before adding breadth.
+### Compose (recommended)
 
-## Quickstart target (to be implemented)
+```bash
+docker compose -f infra/compose/docker-compose.yml up --build
+```
 
-Local development on WSL2 with Docker Compose, Python (uv), Node.js (pnpm), PostgreSQL and MinIO. The implementation must eventually provide `make dev`, `make test`, `make demo`, `make down` and `falsify --help`; commands are requirements, not claims that this kit already runs. Default demo must use fixtures and deterministic agents, with no paid LLM credentials. Real provider experiments are opt-in.
+- Web UI: http://127.0.0.1:3000 — sign up; a workspace with demo agents and the benchmark scenarios is seeded automatically.
+- API: http://127.0.0.1:8000/healthz
 
-Do not put live customer data, actual payment credentials, or production systems in the demo. Do not market the MVP as secure hosting for arbitrary user-submitted executable code. Brand and trademark availability are unverified.
+Launch an experiment from the web UI, or with the CLI:
+
+```bash
+pip install falsify-sdk   # or run from this repo: uv run falsify ...
+falsify --base-url http://127.0.0.1:8000 --token <api-key> run --file examples/experiment.yaml
+falsify --base-url http://127.0.0.1:8000 --token <api-key> status <experiment-id>
+```
+
+On Windows PowerShell the same compose command works unchanged. `make dev|down|migrate|test` targets exist for Linux/WSL/macOS shells.
+
+### Local development (no Docker)
+
+```bash
+uv sync
+uv run pytest tests -q
+```
+
+The API defaults to a local SQLite database (`data/falsify.db`) with an embedded worker thread pool; PostgreSQL is used automatically when `FALSIFY_DATABASE_URL` points at it.
+
+## Configuration
+
+Copy `.env.example` to `.env` for local runs. Key settings: `FALSIFY_DATABASE_URL`, `FALSIFY_ENV` (`production` refuses the default signing secret and enables Secure cookies), `FALSIFY_SIGNING_SECRET`, `FALSIFY_WORKER_CONCURRENCY`, `FALSIFY_CORS_ORIGINS`. Provider-backed LLM agents are opt-in via `OPENAI_API_KEY` + `FALSIFY_PROVIDER_MODEL`; the deterministic demo needs no key. See `docs/adr/0001-pilot-auth-and-deployment.md` for the pilot auth/deployment decision.
+
+## Honest limitations
+
+- Pilot trust profile is trusted adapters only (built-in, customer-hosted HTTPS, or customer runner). Uploading and executing arbitrary tenant code is explicitly **not** supported in the MVP.
+- No OIDC yet (ADR-0001); no live LLM provider run has been measured in CI — LLM costs are `unknown` unless the provider reports usage and pricing is configured.
+- Performance targets in `docs/TEST_PLAN.md` are proposed gates, not measured results. Benchmark scenarios are template-generated synthetic fixtures; results are always measured by running trials, never prefilled.
+- Do not put live customer data, real payment credentials, or production systems in scenarios. Brand and trademark availability are unverified.
+
+Falsify is independent of Helion, Orvian and Evolve; integrations are optional adapters, not prerequisites.
