@@ -44,6 +44,7 @@ def authed(harness):
     body = r.json()
     harness["auth"] = body
     harness["headers"] = {"Authorization": f"Bearer {body['access_token']}"}
+    harness["tenant_id"] = body["tenant"]["id"]
     return harness
 
 

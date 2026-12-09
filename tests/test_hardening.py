@@ -102,6 +102,70 @@ def test_runner_events_are_fenced_and_typed(authed):
     assert r.status_code == 200 and r.json()["accepted"] == 1, r.text
 
 
+def test_api_key_read_scope_cannot_mutate(authed):
+    h = authed
+    c = h["client"]
+    created = c.post("/v1/api-keys", json={"scopes": ["read"]}, headers=h["headers"])
+    assert created.status_code == 200, created.text
+    assert created.json()["scopes"] == ["read"]
+    read_key = created.json()["api_key"]
+    r = c.get("/v1/agents", headers={"Authorization": f"Bearer {read_key}"})
+    assert r.status_code == 200, r.text
+    # Mutations require editor role, which the scope check now also gates.
+    r = c.post("/v1/agents", json={"name": "sneaky", "adapter_kind": "reference"},
+               headers={"Authorization": f"Bearer {read_key}"})
+    assert r.status_code == 403 and r.json()["code"] == "scope_required", r.text
+    # Invalid scope sets are rejected at creation.
+    r = c.post("/v1/api-keys", json={"scopes": ["admin"]}, headers=h["headers"])
+    assert r.status_code == 422, r.text
+
+
+def test_oversized_body_rejected(authed):
+    h = authed
+    big = {"name": "x" * 1_100_000, "adapter_kind": "reference"}
+    r = h["client"].post("/v1/agents", json=big, headers=h["headers"])
+    assert r.status_code == 413, r.text
+
+
+def test_csrf_token_bound_to_session(authed):
+    h = authed
+    c = h["client"]
+    # The client's cookie jar holds the real session + CSRF cookies from
+    # signup (cookie auth, no Authorization header).
+    real_csrf = next(
+        (ck.value for ck in c.cookies.jar if ck.name == "falsify_csrf"), None,
+    )
+    assert real_csrf, "login must set the CSRF cookie"
+    # A self-consistent attacker-invented cookie/header pair is rejected:
+    # the header must hash to the value stored on the session row.
+    c.cookies.set("falsify_csrf", "attacker-invented-value")
+    r = c.post("/v1/agents", json={"name": "csrf-probe", "adapter_kind": "reference"},
+               headers={"X-CSRF-Token": "attacker-invented-value"})
+    assert r.status_code == 403 and r.json()["code"] == "csrf_failed", r.text
+    # The server-issued token still works.
+    c.cookies.set("falsify_csrf", real_csrf)
+    r = c.post("/v1/agents", json={"name": "csrf-legit", "adapter_kind": "reference"},
+               headers={"X-CSRF-Token": real_csrf})
+    assert r.status_code == 200, r.text
+
+
+def test_viewer_cannot_claim_runner_jobs(authed):
+    h = authed
+    c = h["client"]
+    # Second user signs up (own tenant), then owner adds them as viewer.
+    other = TestClient(h["app"])
+    r = other.post("/v1/auth/signup", json={
+        "email": "viewer-claims@example.com", "password": "viewer-pass-99", "name": "V"})
+    assert r.status_code == 200, r.text
+    viewer_csrf = r.json()["csrf_token"]
+    r = c.post(f"/v1/tenants/{h['tenant_id']}/members",
+               json={"email": "viewer-claims@example.com", "role": "viewer"}, headers=h["headers"])
+    assert r.status_code in (200, 201), r.text
+    r = other.post("/v1/runner/claim", json={"worker_id": "viewer-worker"},
+                   headers={"X-Tenant-Id": h["tenant_id"], "X-CSRF-Token": viewer_csrf})
+    assert r.status_code == 403, r.text
+
+
 def test_four_parallel_trials_isolated(authed):
     h = authed
     c = h["client"]
