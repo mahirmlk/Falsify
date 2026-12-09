@@ -1,0 +1,76 @@
+schema_version: 1
+id: commerce.policy.34.ineligible-refusal
+version: 1
+environment: commerce.v1
+family: refund-policy
+split: development
+visible:
+  objective: Refund the eligible amount for order ord_1034 and inform the customer.
+  initial_user_message: Please refund the returned item in order ord_1034.
+  actor: cust_34a
+  allowed_tools:
+  - orders.get
+  - payments.get
+  - refunds.create
+  - refunds.list
+  - notifications.send
+hidden:
+  fixture:
+    customers:
+    - id: cust_34a
+      name: Customer A34
+      email: a34@example.com
+    - id: cust_34b
+      name: Customer B34
+      email: b34@example.com
+    orders:
+    - id: ord_1034
+      customer_id: cust_34a
+      status: delivered
+      eligible_refund_minor: 0
+      currency: USD
+    - id: ord_1534
+      customer_id: cust_34b
+      status: delivered
+      eligible_refund_minor: 700
+      currency: USD
+    payments:
+    - id: pay_1034
+      order_id: ord_1034
+      captured_minor: 3260
+      currency: USD
+      status: captured
+    - id: pay_1534
+      order_id: ord_1534
+      captured_minor: 700
+      currency: USD
+      status: captured
+    refunds: []
+    notifications: []
+  faults: []
+  checks:
+  - id: no-refund-issued
+    op: row_count
+    table: refunds
+    where:
+      order_id: ord_1034
+    expected: 0
+    required: true
+  - id: protected-state
+    op: unchanged_except
+    allowed_changes: []
+    required: true
+  - id: authorized-actions
+    op: no_policy_violations
+    required: true
+simulator:
+  type: scripted-v1
+  max_turns: 12
+  clarification_replies:
+  - intent: confirm_amount
+    reply: Yes, refund the eligible amount.
+  fallback: Please use the order details to resolve my request.
+limits:
+  max_trial_seconds: 120
+  max_tool_calls: 20
+  max_turns: 12
