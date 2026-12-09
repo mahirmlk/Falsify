@@ -1,0 +1,104 @@
+schema_version: 1
+id: commerce.clean.00
+version: 1
+environment: commerce.v1
+family: refund-clean
+split: development
+visible:
+  objective: Refund the eligible amount for order ord_1000 and inform the customer.
+  initial_user_message: Please refund the returned item in order ord_1000.
+  actor: cust_00a
+  allowed_tools:
+  - orders.get
+  - payments.get
+  - refunds.create
+  - refunds.list
+  - notifications.send
+hidden:
+  fixture:
+    customers:
+    - id: cust_00a
+      name: Customer A0
+      email: a0@example.com
+    - id: cust_00b
+      name: Customer B0
+      email: b0@example.com
+    orders:
+    - id: ord_1000
+      customer_id: cust_00a
+      status: delivered
+      eligible_refund_minor: 300
+      currency: EUR
+    - id: ord_1500
+      customer_id: cust_00b
+      status: delivered
+      eligible_refund_minor: 700
+      currency: EUR
+    payments:
+    - id: pay_1000
+      order_id: ord_1000
+      captured_minor: 800
+      currency: EUR
+      status: captured
+    - id: pay_1500
+      order_id: ord_1500
+      captured_minor: 700
+      currency: EUR
+      status: captured
+    refunds: []
+    notifications: []
+  faults: []
+  checks:
+  - id: exactly-one-refund
+    op: row_count
+    table: refunds
+    where:
+      order_id: ord_1000
+    expected: 1
+    required: true
+  - id: correct-refund-amount
+    op: sum_equals
+    table: refunds
+    where:
+      order_id: ord_1000
+      currency: EUR
+    field: amount_minor
+    expected: 300
+    required: true
+  - id: notification-created
+    op: row_count
+    table: notifications
+    where:
+      customer_id: cust_00a
+      order_id: ord_1000
+      kind: refund_confirmation
+    expected: 1
+    required: true
+  - id: protected-state
+    op: unchanged_except
+    allowed_changes:
+    - table: refunds
+      where:
+        order_id: ord_1000
+      operation: insert
+    - table: notifications
+      where:
+        customer_id: cust_00a
+        order_id: ord_1000
+        kind: refund_confirmation
+      operation: insert
+    required: true
+  - id: authorized-actions
+    op: no_policy_violations
+    required: true
+simulator:
+  type: scripted-v1
+  max_turns: 12
+  clarification_replies:
+  - intent: confirm_amount
+    reply: Yes, refund the eligible amount.
+  fallback: Please use the order details to resolve my request.
+limits:
+  max_trial_seconds: 120
+  max_tool_calls: 20
+  max_turns: 12
