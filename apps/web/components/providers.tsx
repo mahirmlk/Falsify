@@ -8,7 +8,6 @@ import {
   clearStoredSession,
   getStoredTenantId,
   storeTenantId,
-  storeToken,
 } from "@/lib/api";
 import type { Me, TenantRef } from "@/lib/types";
 
@@ -88,9 +87,13 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [meQuery.data]);
 
   const activateSession = React.useCallback(
-    (nextTenantId: string, token?: string) => {
+    // The session bearer token is deliberately NOT persisted to
+    // localStorage: authentication rides on the HttpOnly cookie, so a
+    // script-readable copy would only add XSS theft surface. The `token`
+    // parameter is accepted for call-site compatibility and ignored.
+    (nextTenantId: string, _token?: string) => {
+      void _token;
       if (nextTenantId) storeTenantId(nextTenantId);
-      if (token) storeToken(token);
       setTenantId(nextTenantId);
       // Tenant switch must reset cached data; keys also include tenant id.
       queryClient.clear();
