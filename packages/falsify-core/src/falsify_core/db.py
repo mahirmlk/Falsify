@@ -73,6 +73,12 @@ class Session(Base):
     user_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
     tenant_id: Mapped[str] = mapped_column(String(36), nullable=False)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    # Hash of the CSRF token issued with this session. Cookie-auth mutations
+    # must present a header whose hash matches this server-side value, so a
+    # self-consistent cookie/header pair invented by a client is rejected.
+    # Nullable for rows created before this column existed (they must
+    # re-login; the fail-closed check lives in resolve_ctx).
+    csrf_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
