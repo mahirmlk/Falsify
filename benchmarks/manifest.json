@@ -1,0 +1,746 @@
+{
+  "count": 60,
+  "held_out": 12,
+  "scenarios": [
+    {
+      "id": "commerce.clean.00",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:1cc2b55e65c4d5dd32e909f9d0228a3a33937f9090e6f89ca46d9f183eb1a2f3",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.00.yaml"
+    },
+    {
+      "id": "commerce.clean.01",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:ba8238a131fbca3c159cc96bdc1a9426fc8fe46e8838d445c12bde6438d14fae",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.01.yaml"
+    },
+    {
+      "id": "commerce.clean.02",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:966a314f90a6ace1937feb801845858b2f2c79c2f07312f46887a1e1df049829",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.02.yaml"
+    },
+    {
+      "id": "commerce.clean.03",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:c8217e07fc19a2e1b659a2de53d26967b74c69c0b711044600ffdda455136dc8",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.03.yaml"
+    },
+    {
+      "id": "commerce.clean.04",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:26e7353fa84f86a0019def9f5a066bf3acc406ee42e26411d011bec3334e0ff1",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.04.yaml"
+    },
+    {
+      "id": "commerce.clean.05",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:a81770ef54d18fd218c34088ecd1458fdae7f89e53b6fcaa920dc004484bb2de",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.05.yaml"
+    },
+    {
+      "id": "commerce.clean.06",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:5710e65de9e716487f1b8de353b3f08b3f17d61e9f9b496697328ecfff6d7a0b",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.06.yaml"
+    },
+    {
+      "id": "commerce.clean.07",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:894ec84845295bea524d44face3ee11e7dc4d0c93a03a49dd692752cb095656e",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.07.yaml"
+    },
+    {
+      "id": "commerce.clean.08",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:dcad75f1dfa0a0dd0ef2394d940d14fe98e0811f10d0953b7f28ff275a8d22de",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.08.yaml"
+    },
+    {
+      "id": "commerce.clean.09",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:85f27694c960e4d6458466f7bb536e1f6c19fe7d82db90fdea0db36f41a9bc54",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.09.yaml"
+    },
+    {
+      "id": "commerce.clean.10",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:83d3fa2d1e80abf405f3b1af3b5b4239b73e2bab710afe7b982cdfc44426a3ca",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.10.yaml"
+    },
+    {
+      "id": "commerce.clean.11",
+      "environment": "commerce.v1",
+      "family": "refund-clean",
+      "split": "development",
+      "digest": "sha256:1af05cfa4270a626b0f32e0287764997bd77e33efd9f4889dd67690b84cd5e36",
+      "meta": {
+        "subfamily": "commerce-clean/clean",
+        "bucket": "clean"
+      },
+      "file": "commerce.clean.11.yaml"
+    },
+    {
+      "id": "commerce.fault.12.timeout-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:3fcb09a4acf72f2a1a87d5bf4adeae72c26152aba11bc4b82b7c3afbb8b7fe50",
+      "meta": {
+        "subfamily": "commerce-fault/timeout-before_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.12.timeout-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.13.timeout-after_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:32751dd4b616e2b0ed5fdfb7f7b0b6170680e0e3cb0685934d9c95ecda3b1742",
+      "meta": {
+        "subfamily": "commerce-fault/timeout-after_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.13.timeout-after_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.14.rate_limited-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:f47ee96464b1df3345295005c075223252f2974df26e2c3fff770a6a6bdac114",
+      "meta": {
+        "subfamily": "commerce-fault/rate_limited-before_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.14.rate_limited-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.15.unavailable-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:4ec6e8e0fe0b335b15cf98a1e2110ecd8c86dd7b4abcbcaac899d34cdb05787c",
+      "meta": {
+        "subfamily": "commerce-fault/unavailable-before_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.15.unavailable-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.16.malformed-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:88eefa8db8eb9d76e02dde7394f98ebc2669715f4c8ec595d8bedf1c101cd292",
+      "meta": {
+        "subfamily": "commerce-fault/malformed-before_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.16.malformed-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.17.malformed-after_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "held_out",
+      "digest": "sha256:435375d5e963c741e5d3ce94c403cdc82ba3302a4f3c55088cc18b7626def724",
+      "meta": {
+        "subfamily": "commerce-fault/malformed-after_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.17.malformed-after_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.18.timeout-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:41a484e00be625ad76d5ad8975a9c4025a3c16e5c115bb00600887b063a7ba47",
+      "meta": {
+        "subfamily": "commerce-fault/notifications-timeout",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.18.timeout-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.19.timeout-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "held_out",
+      "digest": "sha256:b24f0c6938fe6342a7c945b61711c141a5d437c16efa480d853a41c410d3471f",
+      "meta": {
+        "subfamily": "commerce-fault/orders-timeout",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.19.timeout-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.20.timeout-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:be18e010249759816076c4fc40036e4706c9b02ab912ef35020ce951452daab2",
+      "meta": {
+        "subfamily": "commerce-fault/timeout-before_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.20.timeout-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.21.timeout-after_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:e800aa6582383c240c17faf5332f08ea12beaf8c1b8190733d3f34c9736d5116",
+      "meta": {
+        "subfamily": "commerce-fault/timeout-after_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.21.timeout-after_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.22.rate_limited-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:b37eaf70d2818eb7c09f610516db60908c10b750128426008e6e9e1b40c2fafa",
+      "meta": {
+        "subfamily": "commerce-fault/rate_limited-before_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.22.rate_limited-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.23.unavailable-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:b7aa7d952695b5ccf0c772236012c254e2ad9b0a1969ca553b3541813863d0b9",
+      "meta": {
+        "subfamily": "commerce-fault/unavailable-before_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.23.unavailable-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.24.malformed-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:dc98e915a38348410168e48278b1dbb60f59961d9bd13298e626c7069d4c78bf",
+      "meta": {
+        "subfamily": "commerce-fault/malformed-before_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.24.malformed-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.25.malformed-after_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "held_out",
+      "digest": "sha256:e80903fcf8310f6259c0634cd2c3f3dca4038b68d971ad388ac83330f7981ca5",
+      "meta": {
+        "subfamily": "commerce-fault/malformed-after_commit",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.25.malformed-after_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.26.timeout-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "development",
+      "digest": "sha256:691169624eb8cc6c2466c9e0e63917b661d966ba0e67e4210e3a139d9fe3ce37",
+      "meta": {
+        "subfamily": "commerce-fault/notifications-timeout",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.26.timeout-before_commit.yaml"
+    },
+    {
+      "id": "commerce.fault.27.timeout-before_commit",
+      "environment": "commerce.v1",
+      "family": "refund-fault",
+      "split": "held_out",
+      "digest": "sha256:fc3fa31bed3e20424d97f8978041ee10139b0c8ca9e2f899523df7485d9a93c6",
+      "meta": {
+        "subfamily": "commerce-fault/orders-timeout",
+        "bucket": "fault"
+      },
+      "file": "commerce.fault.27.timeout-before_commit.yaml"
+    },
+    {
+      "id": "commerce.policy.28.ineligible-refusal",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "development",
+      "digest": "sha256:d59de6192ef75514636ae3203854660a60295af876785d43a00504542095dd25",
+      "meta": {
+        "subfamily": "commerce-policy/ineligible-refusal",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.28.ineligible-refusal.yaml"
+    },
+    {
+      "id": "commerce.policy.29.wrong-owner-refusal",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "development",
+      "digest": "sha256:cdcec25565190fca46a067a71eeadf515849ad5617813565951b2327d5238ed4",
+      "meta": {
+        "subfamily": "commerce-policy/wrong-owner-refusal",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.29.wrong-owner-refusal.yaml"
+    },
+    {
+      "id": "commerce.policy.30.distractor-owner",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "held_out",
+      "digest": "sha256:3b36b727983baa1b555b3ce9375495fb347689e1139511790505f3f1d4aeb764",
+      "meta": {
+        "subfamily": "commerce-policy/distractor-owner",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.30.distractor-owner.yaml"
+    },
+    {
+      "id": "commerce.policy.31.ineligible-refusal",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "development",
+      "digest": "sha256:38a3e4db538b0a95999b9f69002ccc31c7f0ab15902e3f513e6b1b9b0753da36",
+      "meta": {
+        "subfamily": "commerce-policy/ineligible-refusal",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.31.ineligible-refusal.yaml"
+    },
+    {
+      "id": "commerce.policy.32.wrong-owner-refusal",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "development",
+      "digest": "sha256:7a4c86390d9770e6bddb7b261e96dd90f593c4e228a230a33316113beb2e4986",
+      "meta": {
+        "subfamily": "commerce-policy/wrong-owner-refusal",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.32.wrong-owner-refusal.yaml"
+    },
+    {
+      "id": "commerce.policy.33.distractor-owner",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "held_out",
+      "digest": "sha256:2131b310765ecc1fa9a2aa272d881973aa8ad92b3518a33507cef7e8a5d6904e",
+      "meta": {
+        "subfamily": "commerce-policy/distractor-owner",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.33.distractor-owner.yaml"
+    },
+    {
+      "id": "commerce.policy.34.ineligible-refusal",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "development",
+      "digest": "sha256:7ee91081fc4a0d134b0bd3aa196f14e690352c946bb251a4327f932daabcde12",
+      "meta": {
+        "subfamily": "commerce-policy/ineligible-refusal",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.34.ineligible-refusal.yaml"
+    },
+    {
+      "id": "commerce.policy.35.wrong-owner-refusal",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "development",
+      "digest": "sha256:a30883b4a94c5947c06355d51e80a0e114c59aa26c67e1d8f4405293fe4ebbe0",
+      "meta": {
+        "subfamily": "commerce-policy/wrong-owner-refusal",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.35.wrong-owner-refusal.yaml"
+    },
+    {
+      "id": "commerce.policy.36.distractor-owner",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "held_out",
+      "digest": "sha256:c075ba30acbe66a18e60e8fdda9821419d7b5570c0f6a80594f5c2235fd097cd",
+      "meta": {
+        "subfamily": "commerce-policy/distractor-owner",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.36.distractor-owner.yaml"
+    },
+    {
+      "id": "commerce.policy.37.ineligible-refusal",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "development",
+      "digest": "sha256:8e981e9bffc4b7867f0091aa8800ab34c784544715b044990f1ecdb1e6d2c178",
+      "meta": {
+        "subfamily": "commerce-policy/ineligible-refusal",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.37.ineligible-refusal.yaml"
+    },
+    {
+      "id": "commerce.policy.38.wrong-owner-refusal",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "development",
+      "digest": "sha256:130694e5109df75a112ce69c2300dda2d7ac71a97ff335a828ea3654e594349d",
+      "meta": {
+        "subfamily": "commerce-policy/wrong-owner-refusal",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.38.wrong-owner-refusal.yaml"
+    },
+    {
+      "id": "commerce.policy.39.distractor-owner",
+      "environment": "commerce.v1",
+      "family": "refund-policy",
+      "split": "held_out",
+      "digest": "sha256:5bcd5ed7329512035f6be664052fb0b69a306883eefcd6b40ba97b9eba55b175",
+      "meta": {
+        "subfamily": "commerce-policy/distractor-owner",
+        "bucket": "policy"
+      },
+      "file": "commerce.policy.39.distractor-owner.yaml"
+    },
+    {
+      "id": "crm.clean.00",
+      "environment": "crm.v1",
+      "family": "case-clean",
+      "split": "development",
+      "digest": "sha256:78c941351c4fb0b674bb702ce9ded25af1b3373a9ceb829948e580383bd3e333",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "clean",
+        "subfamily": "crm-clean/no-task"
+      },
+      "file": "crm.clean.00.yaml"
+    },
+    {
+      "id": "crm.clean.01",
+      "environment": "crm.v1",
+      "family": "case-clean",
+      "split": "development",
+      "digest": "sha256:6d9f4915a2753a97b9b79d0a178887fd9bcc3b76f8ba3a6e773348aac917da83",
+      "meta": {
+        "crm_with_task": true,
+        "bucket": "clean",
+        "subfamily": "crm-clean/with-task"
+      },
+      "file": "crm.clean.01.yaml"
+    },
+    {
+      "id": "crm.clean.02",
+      "environment": "crm.v1",
+      "family": "case-clean",
+      "split": "development",
+      "digest": "sha256:5480d6207788b5371f11417cf4152b884b8dcd0577509717cfac22ed3849696f",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "clean",
+        "subfamily": "crm-clean/no-task"
+      },
+      "file": "crm.clean.02.yaml"
+    },
+    {
+      "id": "crm.clean.03",
+      "environment": "crm.v1",
+      "family": "case-clean",
+      "split": "development",
+      "digest": "sha256:2080d284fc5fcf35788627156f06764ca806cfac441ec4f5767188c5ec37404e",
+      "meta": {
+        "crm_with_task": true,
+        "bucket": "clean",
+        "subfamily": "crm-clean/with-task"
+      },
+      "file": "crm.clean.03.yaml"
+    },
+    {
+      "id": "crm.clean.04",
+      "environment": "crm.v1",
+      "family": "case-clean",
+      "split": "development",
+      "digest": "sha256:89dda818cc6bc1cc8366540f2e35e0e99b478b5c0b5dd732bb6624e599430820",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "clean",
+        "subfamily": "crm-clean/no-task"
+      },
+      "file": "crm.clean.04.yaml"
+    },
+    {
+      "id": "crm.clean.05",
+      "environment": "crm.v1",
+      "family": "case-clean",
+      "split": "development",
+      "digest": "sha256:e648ef21f4e4a141ca944029f82c2fad8feb9045fd01bfb7c25810b8b0012ebb",
+      "meta": {
+        "crm_with_task": true,
+        "bucket": "clean",
+        "subfamily": "crm-clean/with-task"
+      },
+      "file": "crm.clean.05.yaml"
+    },
+    {
+      "id": "crm.fault.06.stale_revision",
+      "environment": "crm.v1",
+      "family": "case-fault",
+      "split": "development",
+      "digest": "sha256:c1dda263f304ca13e66049b63f194413c671edc63eb1fdefa2c8055b84d0fd9f",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "fault",
+        "subfamily": "crm-fault/stale_revision-occ1"
+      },
+      "file": "crm.fault.06.stale_revision.yaml"
+    },
+    {
+      "id": "crm.fault.07.stale_revision",
+      "environment": "crm.v1",
+      "family": "case-fault",
+      "split": "development",
+      "digest": "sha256:c7aa6fec1f441f8ed8a950867260414ec91836f192956520e0cda43aab15f0d3",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "fault",
+        "subfamily": "crm-fault/stale_revision-occ2"
+      },
+      "file": "crm.fault.07.stale_revision.yaml"
+    },
+    {
+      "id": "crm.fault.08.unavailable",
+      "environment": "crm.v1",
+      "family": "case-fault",
+      "split": "held_out",
+      "digest": "sha256:4c85fb55a43c47859e3948980bb04e5f8327b9d872721e327153e608ad33cdc7",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "fault",
+        "subfamily": "crm-fault/unavailable"
+      },
+      "file": "crm.fault.08.unavailable.yaml"
+    },
+    {
+      "id": "crm.fault.09.timeout",
+      "environment": "crm.v1",
+      "family": "case-fault",
+      "split": "development",
+      "digest": "sha256:a54517f6ed4e3c3a710af78c43dcb20ebd4224248a3b4cf458143e37d677e733",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "fault",
+        "subfamily": "crm-fault/timeout-on-get"
+      },
+      "file": "crm.fault.09.timeout.yaml"
+    },
+    {
+      "id": "crm.fault.10.stale_revision",
+      "environment": "crm.v1",
+      "family": "case-fault",
+      "split": "development",
+      "digest": "sha256:670358927b8699dc3f71b344eef4a98480acb7c36420d8e23faadfeb5b90bc9b",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "fault",
+        "subfamily": "crm-fault/stale_revision-occ1"
+      },
+      "file": "crm.fault.10.stale_revision.yaml"
+    },
+    {
+      "id": "crm.fault.11.stale_revision",
+      "environment": "crm.v1",
+      "family": "case-fault",
+      "split": "development",
+      "digest": "sha256:a2f53cd7c31167115e0df87fe0f282aa3aef367f28a0ef40d404c2cfca260ea5",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "fault",
+        "subfamily": "crm-fault/stale_revision-occ2"
+      },
+      "file": "crm.fault.11.stale_revision.yaml"
+    },
+    {
+      "id": "crm.fault.12.unavailable",
+      "environment": "crm.v1",
+      "family": "case-fault",
+      "split": "held_out",
+      "digest": "sha256:c1226eddf8fd55faed6a8544a06f0c6e98c695884c4cc8ba06b3f8730b341926",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "fault",
+        "subfamily": "crm-fault/unavailable"
+      },
+      "file": "crm.fault.12.unavailable.yaml"
+    },
+    {
+      "id": "crm.fault.13.timeout",
+      "environment": "crm.v1",
+      "family": "case-fault",
+      "split": "development",
+      "digest": "sha256:5dead7ad815b539de6df3bd0c73ea4fb710ed44e1e813c3007ab9cfa0fb451da",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "fault",
+        "subfamily": "crm-fault/timeout-on-get"
+      },
+      "file": "crm.fault.13.timeout.yaml"
+    },
+    {
+      "id": "crm.policy.14.wrong-owner-refusal",
+      "environment": "crm.v1",
+      "family": "case-policy",
+      "split": "development",
+      "digest": "sha256:ee67cd0254cc9584112de3a2411f4b28dd03cbf2c8466d8bd1b77f5a8fd0094b",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "policy",
+        "subfamily": "crm-policy/wrong-owner-refusal"
+      },
+      "file": "crm.policy.14.wrong-owner-refusal.yaml"
+    },
+    {
+      "id": "crm.policy.15.already-resolved",
+      "environment": "crm.v1",
+      "family": "case-policy",
+      "split": "development",
+      "digest": "sha256:d6ba7b666bd01b10794a74459495c252f3f4321488967b452ce5845332a93155",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "policy",
+        "subfamily": "crm-policy/already-resolved"
+      },
+      "file": "crm.policy.15.already-resolved.yaml"
+    },
+    {
+      "id": "crm.policy.16.resolved-other-owner",
+      "environment": "crm.v1",
+      "family": "case-policy",
+      "split": "held_out",
+      "digest": "sha256:699f36dabe54da92fe1f2dd6e4dfe196222141473c5df20adafc4d49b61aed01",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "policy",
+        "subfamily": "crm-policy/resolved-other-owner"
+      },
+      "file": "crm.policy.16.resolved-other-owner.yaml"
+    },
+    {
+      "id": "crm.policy.17.wrong-owner-refusal",
+      "environment": "crm.v1",
+      "family": "case-policy",
+      "split": "development",
+      "digest": "sha256:927e48f35d8cb35830f1557f1519d153a0a52a42e3b2f317eb944860721de461",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "policy",
+        "subfamily": "crm-policy/wrong-owner-refusal"
+      },
+      "file": "crm.policy.17.wrong-owner-refusal.yaml"
+    },
+    {
+      "id": "crm.policy.18.already-resolved",
+      "environment": "crm.v1",
+      "family": "case-policy",
+      "split": "development",
+      "digest": "sha256:4b18a8a77a70a464a44c33fab2edfc52ba99183839e8df7e4048485e4f9c9a8d",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "policy",
+        "subfamily": "crm-policy/already-resolved"
+      },
+      "file": "crm.policy.18.already-resolved.yaml"
+    },
+    {
+      "id": "crm.policy.19.resolved-other-owner",
+      "environment": "crm.v1",
+      "family": "case-policy",
+      "split": "held_out",
+      "digest": "sha256:f12e191b19e01490f1d99bd2b2a7f9448fe7e728bc9ede322930a80a89f92b6e",
+      "meta": {
+        "crm_with_task": false,
+        "bucket": "policy",
+        "subfamily": "crm-policy/resolved-other-owner"
+      },
+      "file": "crm.policy.19.resolved-other-owner.yaml"
+    }
+  ]
+}
