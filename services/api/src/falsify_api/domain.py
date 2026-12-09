@@ -142,6 +142,97 @@ def trial_metric_dict(db: Session, trial: dbmod.Trial) -> dict:
     }
 
 
+def trial_metric_dicts(db: Session, trials: list) -> list[dict]:
+    """Batched equivalent of trial_metric_dict for many trials.
+
+    Loads attempts, policy counts, predicate completeness, usage ledgers and
+    scenario fault flags with a constant number of queries instead of ~5
+    per trial (the experiment read path measured seconds per request with
+    the per-trial version under concurrent load).
+    """
+    if not trials:
+        return []
+    from sqlalchemy import func
+
+    trial_ids = [t.id for t in trials]
+    attempts: dict[str, dbmod.TrialAttempt] = {}
+    for a in (
+        db.query(dbmod.TrialAttempt)
+        .filter(dbmod.TrialAttempt.trial_id.in_(trial_ids))
+        .order_by(dbmod.TrialAttempt.attempt_no.desc())
+        .all()
+    ):
+        attempts.setdefault(a.trial_id, a)
+    attempt_ids = [a.id for a in attempts.values()]
+
+    policy_counts: dict[str, int] = {}
+    preds_complete: dict[str, bool] = {}
+    costs: dict[str, float | None] = {}
+    if attempt_ids:
+        for attempt_id, cnt in (
+            db.query(dbmod.PolicyDecision.attempt_id, func.count(dbmod.PolicyDecision.id))
+            .filter(dbmod.PolicyDecision.attempt_id.in_(attempt_ids))
+            .group_by(dbmod.PolicyDecision.attempt_id)
+            .all()
+        ):
+            policy_counts[attempt_id] = int(cnt)
+        seen: dict[str, list[bool]] = {}
+        for p in db.query(dbmod.PredicateResult).filter(
+            dbmod.PredicateResult.attempt_id.in_(attempt_ids)
+        ).all():
+            seen.setdefault(p.attempt_id, []).append(p.status != "error")
+        for aid, flags in seen.items():
+            preds_complete[aid] = bool(flags) and all(flags)
+        ledgers: dict[str, list] = {}
+        for row in db.query(dbmod.UsageLedger).filter(
+            dbmod.UsageLedger.attempt_id.in_(attempt_ids)
+        ).all():
+            ledgers.setdefault(row.attempt_id, []).append(row)
+        for aid, rows in ledgers.items():
+            costs[aid] = sum(r.actual_usd for r in rows) if all(r.actual_usd is not None for r in rows) else None
+
+    fault_flags: dict[str, bool] = {}
+    sv_ids = {t.scenario_version_id for t in trials}
+    for sv in db.query(dbmod.ScenarioVersion).filter(dbmod.ScenarioVersion.id.in_(sv_ids)).all():
+        fault_flags[sv.id] = bool((sv.spec or {}).get("hidden", {}).get("faults"))
+
+    out = []
+    for trial in trials:
+        attempt = attempts.get(trial.id)
+        latency = None
+        if attempt is not None and attempt.finished_at and attempt.created_at:
+            try:
+                latency = (attempt.finished_at - attempt.created_at).total_seconds()
+            except TypeError:
+                latency = None
+        out.append({
+            "id": trial.id,
+            "tenant_id": trial.tenant_id,
+            "experiment_id": trial.experiment_id,
+            "agent_version_id": trial.agent_version_id,
+            "scenario_version_id": trial.scenario_version_id,
+            "seed": trial.seed,
+            "replicate": trial.replicate,
+            "status": trial.status,
+            "verdict": trial.verdict,
+            "attempt_id": attempt.id if attempt else None,
+            "attempt_no": attempt.attempt_no if attempt else None,
+            "evidence_coverage": attempt.evidence_coverage if attempt else 0.0,
+            "evidence_complete": bool(
+                attempt is not None
+                and preds_complete.get(attempt.id, False)
+                and attempt.evidence_coverage >= 1.0
+            ),
+            "policy_violations": policy_counts.get(attempt.id, 0) if attempt else 0,
+            "policy_telemetry": True if attempt is not None and trial.status in ("completed", "timed_out", "cancelled") else None,
+            "fault_injected": fault_flags.get(trial.scenario_version_id, False),
+            "cost_usd": costs.get(attempt.id) if attempt else None,
+            "latency_s": latency,
+            "created_at": iso(trial.created_at),
+        })
+    return out
+
+
 def trial_evidence(db: Session, trial: dbmod.Trial, role: str) -> dict:
     attempt = latest_attempt(db, trial.id)
     if attempt is None:
