@@ -87,16 +87,21 @@ class ArtifactStore:
 
 
 class ToolSessionImpl:
-    def __init__(self, factory, attempt_id: str, spec: ScenarioSpec, capability_token: str):
+    def __init__(self, factory, attempt_id: str, spec: ScenarioSpec, capability_token: str, max_tool_calls: int = 1000):
         self.factory = factory
         self.attempt_id = attempt_id
         self.spec = spec
         self.capability_token = capability_token
         self.gateway = Gateway()
         self.call_count = 0
+        self.max_tool_calls = max_tool_calls
 
     def call_tool(self, operation: str, args: dict, idempotency_key: str, call_id: str) -> dict:
         self.call_count += 1
+        if self.call_count > self.max_tool_calls:
+            return {"ok": False, "data": None,
+                    "error": {"code": "limit_exceeded", "message": f"max_tool_calls ({self.max_tool_calls}) exceeded", "retryable": False},
+                    "replayed": False}
         db = self.factory()
         try:
             attempt = db.query(dbmod.TrialAttempt).filter_by(id=self.attempt_id).one()
@@ -269,7 +274,7 @@ def run_attempt(factory, job_id: str, epoch: int, worker_id: str, artifacts: Art
         attempt.status = "running"
         db.commit()
 
-        session = ToolSessionImpl(factory, attempt_id, spec, capability)
+        session = ToolSessionImpl(factory, attempt_id, spec, capability, max_tool_calls=max_tool_calls)
         adapter = build_adapter(agent.adapter_kind, agent_version.config or {})
         simulator = ScriptedSimulator(spec)
         handle = adapter.start(spec.visible_payload(), list(spec.visible.allowed_tools), session)
@@ -337,6 +342,11 @@ def run_attempt(factory, job_id: str, epoch: int, worker_id: str, artifacts: Art
                 adapter.close(handle)
             except Exception:
                 pass
+
+        if session.call_count > max_tool_calls:
+            append_event(db, tenant_id, attempt_id, "limit_exceeded",
+                         {"limit": "max_tool_calls", "max_tool_calls": max_tool_calls, "calls": session.call_count})
+            db.commit()
 
         latency = time.monotonic() - started_wall
 

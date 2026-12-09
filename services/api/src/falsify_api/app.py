@@ -61,6 +61,14 @@ def create_app(session_factory=None, settings: Settings | None = None, start_emb
     app.state.settings = settings
     app.state.artifacts = artifacts
 
+    import os as _os
+
+    from fastapi.middleware.cors import CORSMiddleware
+
+    _origins = [o.strip() for o in _os.environ.get("FALSIFY_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if o.strip()]
+    app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials=True,
+                       allow_methods=["*"], allow_headers=["*"])
+
     @app.middleware("http")
     async def request_context(request: Request, call_next):
         request.state.request_id = uuid.uuid4().hex

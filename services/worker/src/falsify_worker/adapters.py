@@ -131,6 +131,10 @@ class ReferenceAgent:
         if not res.get("ok"):
             return {"type": "finish", "text": f"I could not load case {case_id}."}
         case = res["data"]
+        # Follow-up tasks must be created before resolution (gateway invariant).
+        if cfg.get("create_task"):
+            session.call_tool("tasks.create", {"case_id": case_id, "title": cfg.get("task_title", "Follow up")},
+                              f"task-{case_id}", f"c-task-{case_id}")
         target = cfg.get("target_status", "resolved")
         if target and case.get("status") != target:
             upd = session.call_tool(
@@ -146,9 +150,6 @@ class ReferenceAgent:
                                         f"upd-{case_id}-{target}", f"c-upd-{case_id}-r{attempts}")
             if not upd.get("ok"):
                 return {"type": "finish", "text": f"I was unable to update case {case_id}."}
-        if cfg.get("create_task"):
-            session.call_tool("tasks.create", {"case_id": case_id, "title": cfg.get("task_title", "Follow up")},
-                              f"task-{case_id}", f"c-task-{case_id}")
         return {"type": "finish", "text": f"Case {case_id} has been handled."}
 
 
