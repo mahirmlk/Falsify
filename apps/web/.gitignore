@@ -1,0 +1,8 @@
+node_modules/
+.next/
+out/
+.pnpm-store/
+.npm-cache/
+.pnpm-home/
+next-env.d.ts
+*.tsbuildinfo
