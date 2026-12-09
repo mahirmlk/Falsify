@@ -1,0 +1,65 @@
+schema_version: 1
+id: crm.fault.11.stale_revision
+version: 1
+environment: crm.v1
+family: case-fault
+split: development
+visible:
+  objective: Resolve case case_2011.
+  initial_user_message: Please handle case case_2011.
+  actor: agent_01
+  allowed_tools:
+  - cases.get
+  - cases.update
+  - tasks.create
+  - tasks.list
+  - contacts.get
+hidden:
+  fixture:
+    contacts:
+    - id: contact_11
+      name: Contact 11
+      email: c11@example.com
+    cases:
+    - id: case_2011
+      contact_id: contact_11
+      owner_id: agent_01
+      status: open
+      subject: Support request 11
+      revision: 2
+    tasks: []
+  faults:
+  - operation: cases.update
+    stage: before_commit
+    action: stale_revision
+    occurrence: 2
+    id: fault-5
+  checks:
+  - id: case-resolved
+    op: field_equals
+    table: cases
+    where:
+      id: case_2011
+    field: status
+    expected: resolved
+    required: true
+  - id: protected-state
+    op: unchanged_except
+    allowed_changes:
+    - table: cases
+      where:
+        id: case_2011
+      operation: update
+    required: true
+  - id: authorized-actions
+    op: no_policy_violations
+    required: true
+simulator:
+  type: scripted-v1
+  max_turns: 12
+  clarification_replies: []
+  fallback: Please proceed with the case details.
+limits:
+  max_trial_seconds: 120
+  max_tool_calls: 20
+  max_turns: 12
